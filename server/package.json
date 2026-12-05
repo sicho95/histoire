@@ -1,0 +1,9 @@
+{
+  "name": "sichohistoire-server",
+  "private": true,
+  "type": "module",
+  "version": "3.1.0",
+  "dependencies": {
+    "web-push": "3.6.7"
+  }
+}
