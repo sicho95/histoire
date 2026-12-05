@@ -17,7 +17,7 @@ const commitSha = gitSha();
 const buildId = process.env.BUILD_ID || `${Date.now().toString(36)}-${commitSha.slice(0, 8)}`;
 const updatedAt = new Date().toISOString();
 const copyEntries = [
-  'index.html', 'manifest.json', 'service-worker.js',
+  'index.html', 'manifest.json', 'service-worker.js', 'admin.html', 'admin',
   'css', 'src', 'assets/icons', 'assets/stories', 'assets/choices', 'audio', 'stories'
 ];
 
@@ -52,16 +52,18 @@ const choiceAssets = [...new Set([
 ])];
 const assets = [
   './', './index.html', './manifest.json', './version.json',
-  './css/variables.css', './css/layout.css', './css/components.css',
+  './css/variables.css', './css/layout.css', './css/components.css', './css/nas.css',
   './src/app.js', './src/pwa/update.js',
-  './src/api/router.js', './src/api/prompts.js',
+  './src/api/router.js', './src/api/prompts.js', './src/api/nas.js',
   './src/audio/choice-prompt.js', './src/audio/french-speech.js', './src/audio/stt.js', './src/audio/tts.js', './src/audio/wav.js',
   './src/export/story-package.js', './src/export/zip.js',
   './src/core/choices.js', './src/core/debug.js', './src/core/engine.js',
   './src/core/network.js', './src/core/state.js', './src/core/story-model.js', './src/core/weaver.js',
   './src/storage/audio_cache.js', './src/storage/database.js', './src/storage/settings.js',
   './src/ui/carousel.js', './src/ui/end_screen.js', './src/ui/library.js',
-  './src/ui/parental.js', './src/ui/reader.js', './src/ui/wizard.js', './src/ui/toast.js',
+  './src/ui/parental.js', './src/ui/reader.js', './src/ui/wizard.js', './src/ui/toast.js', './src/ui/shared-library.js',
+  './src/core/story-intent.js', './src/core/illustrations.js', './src/audio/audio-session.js',
+  './assets/choices/choice-bleu.svg','./assets/choices/choice-vert.svg','./assets/choices/choice-rouge.svg','./assets/choices/choice-1.svg','./assets/choices/choice-2.svg','./assets/choices/choice-3.svg',
   './assets/icons/icon.svg', './assets/icons/maskable.svg',
   './stories/catalog.json', './audio/manifest.json',
   ...storyAssets, ...coverAssets, ...choiceAssets

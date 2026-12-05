@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-backend="nas">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/variables.css">
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="./css/nas.css">
 </head>
 <body>
   <div class="app-shell">
@@ -57,7 +58,7 @@
           <div id="choices-grid" class="choice-grid"></div>
           <button id="toggle-passage" class="text-button passage-button" type="button">Relire le passage</button>
           <button id="speak-choice" class="voice-button" type="button"><span>🎤</span> Dire une autre idée</button>
-          <p id="voice-help" class="microcopy">Nécessite Internet et la clé gratuite configurée par un parent.</p>
+          <p id="voice-help" class="microcopy">Nécessite Internet. Les nouvelles idées sont partagées avec tous.</p>
         </div>
       </section>
 
@@ -82,7 +83,7 @@
             <legend>3. Les derniers détails</legend>
             <div class="studio-pair"><label><span>Âge</span><select id="studio-age"><option value="3">2–5 ans</option><option value="7" selected>5–9 ans</option></select></label><label><span>Durée</span><select id="studio-duration"><option value="8">8 min</option><option value="10" selected>10 min</option><option value="20">20 min</option></select></label></div>
             <label><span>Une idée à ajouter <small>(facultatif)</small></span><textarea id="studio-wish" maxlength="160" placeholder="Ex. une baleine qui sait voler"></textarea></label>
-            <div class="privacy-note"><span>🛡️</span><p>N’écris ni nom complet, ni école, ni adresse. Le brouillon reste privé.</p></div>
+            <div class="privacy-note"><span>🛡️</span><p>N’écris ni nom complet, ni école, ni adresse. La création sera publique et partagée dans la bibliothèque. Utilise seulement des personnages fictifs.</p></div>
             <div class="button-row"><button class="secondary-button studio-prev" type="button">← Retour</button><button id="generate-story" class="primary-button" type="submit">✨ Créer</button></div>
           </fieldset>
           <p id="studio-status" class="form-status" role="status"></p>
@@ -90,19 +91,19 @@
       </section>
 
       <section id="view-library" class="view hidden compact-view">
-        <div class="view-heading"><button class="icon-button back-home" type="button">←</button><div><p class="eyebrow">Sur cet appareil</p><h1>Mes créations</h1></div></div>
+        <div class="view-heading"><button class="icon-button back-home" type="button">←</button><div><p class="eyebrow">Pour tous</p><h1>Bibliothèque</h1></div></div>
         <article class="studio-callout">
-          <div class="callout-emoji">✨</div><div><p class="eyebrow">Atelier enfant</p><h2>Inventer une histoire</h2><p>Crée une aventure privée et à embranchements.</p></div><button id="start-studio" class="primary-button" type="button">Créer</button>
+          <div class="callout-emoji">✨</div><div><p class="eyebrow">Atelier enfant</p><h2>Inventer une histoire</h2><p>Crée une aventure illustrée que tout le monde pourra écouter.</p></div><button id="start-studio" class="primary-button" type="button">Créer</button>
         </article>
-        <div class="info-card library-note"><span>🔒</span><p>Les brouillons ne partent jamais seuls sur GitHub. Le ZIP permet une relecture parentale.</p></div>
-        <div id="draft-list" class="stack-list"></div>
+        <div class="info-card library-note"><span>🔒</span><p>Les créations sont partagées sur le serveur. N’utilise aucune information personnelle.</p></div>
+        <div id="shared-library"></div><h2>Sur cet appareil</h2><div id="draft-list" class="stack-list"></div>
       </section>
 
       <section id="view-parents" class="view hidden compact-view settings-view">
         <div class="view-heading"><button class="icon-button back-home" type="button">←</button><div><p class="eyebrow">Configuration</p><h1>Espace parents</h1></div></div>
         <div class="settings-grid">
           <section class="card form-stack">
-            <h2>Création gratuite en ligne</h2>
+            <h2>Création collaborative</h2><p class="supporting">La génération gratuite est centralisée sur le NAS. Aucune clé à saisir sur cet appareil.</p><p><a href="./admin.html">Administration générale</a></p>
             <p class="supporting">Une clé Groq gratuite permet de créer des histoires. Elle reste dans la session, sauf si vous choisissez de la garder sur cet appareil.</p>
             <label><span>Clé Groq</span><input id="groq-key" type="password" placeholder="gsk_…" autocomplete="off"></label>
             <label><span>Modèle</span><select id="generation-model"><option value="openai/gpt-oss-120b">GPT-OSS 120B — meilleure qualité</option><option value="openai/gpt-oss-20b">GPT-OSS 20B — plus rapide</option></select></label>

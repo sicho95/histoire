@@ -3,6 +3,8 @@ import { hasGenerationKey } from '../storage/settings.js';
 import { startStory } from '../core/engine.js';
 import { createStoryPackage, downloadBlob } from '../export/story-package.js';
 import { showToast } from './toast.js';
+import { nasMode } from '../api/nas.js';
+import { renderSharedLibrary } from './shared-library.js';
 
 let libraryPage = 0;
 
@@ -25,11 +27,12 @@ function appendPager(list, page, pages) {
 
 export async function renderLibrary() {
   refreshCreationAvailability();
+  if(nasMode())void renderSharedLibrary();
   const drafts = (await getDrafts()).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const list = document.getElementById('draft-list');
   list.replaceChildren();
   if (!drafts.length) {
-    list.innerHTML = `<div class="card"><h2>Aucune histoire personnelle</h2><p class="supporting">${hasGenerationKey() ? 'Les histoires inventées dans l’atelier apparaîtront ici.' : 'L’atelier sera proposé lorsqu’un parent aura configuré une clé Groq.'}</p></div>`;
+    list.innerHTML = `<div class="card"><h2>Aucune histoire personnelle</h2><p class="supporting">${hasGenerationKey() ? 'Les histoires téléchargées pour une écoute hors ligne apparaîtront ici.' : 'L’atelier sera proposé lorsqu’un parent aura configuré une clé Groq.'}</p></div>`;
     return;
   }
   const pageSize = window.innerHeight < 760 ? 1 : 2;

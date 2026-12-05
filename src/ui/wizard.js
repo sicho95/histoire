@@ -1,6 +1,9 @@
 import { STORY_RESPONSE_SCHEMA, STORY_REVIEW_SCHEMA, buildFullStoryRequest, buildStoryExpansionRequest, buildStoryReviewRequest } from '../api/prompts.js';
 import { queryStructured } from '../api/router.js';
 import { getSecrets } from '../storage/settings.js';
+import { nasMode, submitStory, subscribeJob } from '../api/nas.js';
+import { setView } from '../core/state.js';
+import { renderLibrary } from './library.js';
 import { saveDraft } from '../storage/database.js';
 import { applyStoryReview, assessGeneratedStory, normalizeStory, storyExpansionBatches, storyExpansionTargets, validateStory } from '../core/story-model.js';
 import { detectStoryIntent } from '../core/story-intent.js';
@@ -84,7 +87,7 @@ export function initWizard() {
   showStep(0);
   form.onsubmit = async event => {
     event.preventDefault();
-    if (!getSecrets().groqApiKey) {
+    if (!nasMode() && !getSecrets().groqApiKey) {
       showToast('Un parent doit d’abord ajouter une clé Groq gratuite.');
       document.querySelector('[data-view="view-parents"]').click();
       return;
@@ -102,6 +105,12 @@ export function initWizard() {
     button.disabled = true;
     status.textContent = 'J’imagine les personnages, les vrais embranchements et plusieurs fins…';
     try {
+      if(nasMode()) {
+        if(!confirm('Cette histoire sera visible par tous. Utilise seulement des personnages fictifs, sans nom complet, école ni adresse. Créer ?')) return;
+        const job=await submitStory(input);
+        showToast('Création envoyée au serveur. Tu peux fermer l’application.');
+        resetStudio();setView('view-library');await renderLibrary();return;
+      }
       const request = buildFullStoryRequest(input);
       const generated = await queryStructured({
         name: 'complete_child_story',

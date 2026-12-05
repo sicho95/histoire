@@ -43,6 +43,8 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if(url.pathname.startsWith('/api/')||url.pathname==='/admin.html'||url.pathname.startsWith('/admin/'))return;
+  if(/^\/media\/[a-f0-9]{64}\.jpg$/.test(url.pathname)){event.respondWith((async()=>{const cache=await caches.open('histoires-media-v3');const saved=await cache.match(event.request);if(saved)return saved;const fresh=await fetch(event.request);if(fresh.ok)await cache.put(event.request,fresh.clone());return fresh;})());return;}
   if (url.pathname.includes('/audio/') && /\.(mp3|m4a|ogg|wav)$/i.test(url.pathname)) {
     event.respondWith(caches.open(AUDIO_CACHE).then(async cache => {
       const cached = await cache.match(event.request);
@@ -63,3 +65,9 @@ self.addEventListener('fetch', event => {
   }
   event.respondWith(staleWhileRevalidate(event.request));
 });
+
+self.addEventListener('push',event=>{
+ let p={title:'SichoHistoire',body:'Une création est disponible.'};try{p={...p,...event.data.json()};}catch{}
+ event.waitUntil(self.registration.showNotification(p.title,{body:p.body,icon:'./assets/icons/icon.svg',data:{url:'./'}}));
+});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{const windows=await clients.matchAll({type:'window',includeUncontrolled:true});if(windows.length)return windows[0].focus();return clients.openWindow('./');})());});

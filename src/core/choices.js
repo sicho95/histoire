@@ -12,6 +12,7 @@ function shuffled(values, random) {
 export function pickDisplayChoices(node, random = Math.random) {
   const choices = node?.choices || [];
   if (choices.length <= 3) return choices;
+  if(node.sharedChoices){const originals=choices.filter(c=>!c.learned),learned=choices.filter(c=>c.learned);return [...originals.slice(0,2),...learned.slice(-1),...originals.slice(2)].slice(0,3);}
   if (displayedByNode.has(node)) return displayedByNode.get(node);
 
   const count = random() < 0.7 ? 3 : 2;
@@ -34,7 +35,7 @@ export function matchSpokenChoice(node, transcript, displayedChoices = node?.cho
   ];
   const numberedIndex = numbered.findIndex(pattern => pattern.test(heard));
   if (numberedIndex >= 0 && displayedChoices[numberedIndex]) return displayedChoices[numberedIndex];
-  const colors = ['bleu', 'rouge', 'vert'];
+  const colors = ['bleu', 'vert', 'rouge'];
   const colorIndex = colors.findIndex(color => new RegExp(`^(?:(?:le|la)\\s+)?(?:choix\\s+|couleur\\s+)?${color}e?$`).test(heard));
   if (colorIndex >= 0 && displayedChoices[colorIndex]) return displayedChoices[colorIndex];
   return displayedChoices.find(choice => {

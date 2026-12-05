@@ -1,7 +1,7 @@
 import { speak, stopSpeak } from '../audio/tts.js';
 import { listenOnce, stopListening } from '../audio/stt.js';
 import { buildSpokenChoicePrompt } from '../audio/choice-prompt.js';
-import { getSecrets, getSettings } from '../storage/settings.js';
+import { hasGenerationKey, getSettings } from '../storage/settings.js';
 import { currentNode, setView, state } from './state.js';
 import { weaveChoice } from './weaver.js';
 import { renderReader, syncReaderToNarration } from '../ui/reader.js';
@@ -85,7 +85,7 @@ export async function chooseOption(choice) {
 export async function handleVoiceChoice() {
   const node = currentNode();
   if (!node) return;
-  if (!getSecrets().groqApiKey) return showToast('Un parent doit d’abord ajouter la clé Groq gratuite.');
+  if (!hasGenerationKey()) return showToast('La génération n’est pas disponible.');
   const button = document.getElementById('speak-choice');
   const help = document.getElementById('voice-help');
   button.disabled = true;

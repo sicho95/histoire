@@ -68,6 +68,18 @@ export async function weaveChoice({ story, node, transcript, path, displayedChoi
   const localMatch = matchSpokenChoice(node, transcript, displayedChoices);
   if (localMatch) return { matchedChoice: localMatch, created: false };
 
+  if(typeof document!=='undefined' && document.documentElement.dataset.backend==='nas') {
+    if(!confirm('Cette nouvelle idée sera ajoutée à la bibliothèque publique. Continuer ?')) throw Error('Création annulée.');
+    const {submitBranch,waitJob,publicStory}=await import('../api/nas.js');
+    const job=await submitBranch(story.id,node.id,transcript);
+    const help=document.getElementById('voice-help');
+    const result=await waitJob(job.id,j=>{if(help)help.textContent=j.stage+' · '+j.progress+' %. Tu peux aussi retrouver cette création plus tard dans la bibliothèque.';});
+    if(result.storyId===story.id){const match=node.choices.find(c=>c.id===result.matchedChoiceId);if(match)return {matchedChoice:match,created:false};}
+    const updated=await publicStory(result.storyId);
+    const match=updated.nodes[node.id]?.choices.find(c=>c.id===result.matchedChoiceId);
+    if(!match)throw Error('La variante est prête dans la bibliothèque, mais ce passage a changé.');
+    return {matchedChoice:match,created:true,story:updated};
+  }
   const request = buildBranchRequest({ story, node, transcript, path });
   const { data } = await queryStructured({
     name: 'child_story_branch',

@@ -34,7 +34,9 @@ function cacheId(settings, text, context, provider, voice) {
     voice,
     settings.narrationStyle,
     FRENCH_SPEECH_VERSION,
-    context?.narration?.mood || 'neutral',
+    JSON.stringify(context?.narration || {}),
+    context.ageBand || '',
+    JSON.stringify(azureProsody(context)),
     hashText(text)
   ].join('::');
 }
@@ -361,6 +363,13 @@ export async function prepareSpeech(text, context = {}) {
   const settings = getSettings();
   const textHash = hashText(text);
   const providerText = forceFrenchPronunciation(text);
+  const isNas=typeof document!=='undefined'&&document.documentElement.dataset.backend==='nas';
+  if(isNas&&context.storyId&&context.nodeId){
+    const portableId=portableAudioId({...context,textHash});
+    const saved=await getAudioCacheEntry(portableId);
+    if(saved?.dataUrl)return {blob:dataUrlToBlob(saved.dataUrl),source:'portable',textHash,voice:saved.voice};
+    try{const response=await fetch('/api/v3/audio/'+encodeURIComponent(context.storyId)+'/'+encodeURIComponent(context.nodeId)+'?hash='+encodeURIComponent(textHash),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(response.ok){const blob=await response.blob();if(blob.size&&/^audio\//.test(blob.type))return {blob,source:'edge-nas',textHash};}}catch{}
+  }
   const staticAudio = await getStaticAudio({ storyId: context.storyId, nodeId: context.nodeId, textHash });
   if (staticAudio) return { blob: staticAudio, source: 'editorial', textHash };
 
@@ -368,6 +377,7 @@ export async function prepareSpeech(text, context = {}) {
   const portable = context.storyId && context.nodeId ? await getAudioCacheEntry(portableId) : null;
   if (portable?.dataUrl) return { blob: dataUrlToBlob(portable.dataUrl), source: 'portable', textHash, voice: portable.voice };
 
+  if(isNas)return null; // jamais d’API payante ni de relais externe depuis le navigateur NAS.
   if (providerEnabled(settings, 'edge')) {
     const voice = azureVoice(context);
     const id = cacheId(settings, text, context, 'edge', voice);

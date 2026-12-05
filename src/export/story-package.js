@@ -3,6 +3,7 @@ import { buildSpokenChoicePrompt } from '../audio/choice-prompt.js';
 import { buildReviewPackage, storyToPortable } from '../core/story-model.js';
 import { putAudioCacheEntry } from '../storage/audio_cache.js';
 import { saveDraft } from '../storage/database.js';
+import { pickDisplayChoices } from '../core/choices.js';
 import { createZip, decodeZipText, readZip } from './zip.js';
 
 function json(value) {
@@ -20,7 +21,7 @@ function narrationJobs(story) {
   }];
   for (const node of Object.values(story.nodes)) {
     jobs.push({ ...common, nodeId: node.id, kind: 'scene', text: node.text, narration: node.narration });
-    if (node.question) jobs.push({ ...common, nodeId: `${node.id}-question`, kind: 'question', text: buildSpokenChoicePrompt(node.question, node.choices), narration: { ...node.narration, pace: 'slow' } });
+    if (node.question) jobs.push({ ...common, nodeId: `${node.id}-question`, kind: 'question', text: buildSpokenChoicePrompt(node.question, pickDisplayChoices(node), {ageBand:story.ageBand}), narration: { ...node.narration, pace: 'slow' } });
   }
   return jobs.filter(job => job.text);
 }
@@ -62,7 +63,10 @@ export async function createStoryPackage(story, { onProgress = () => {} } = {}) 
       narration: job.narration
     };
   }
-  const manifest = { schemaVersion: 2, packageVersion: 1, storyId: story.id, generatedAt: new Date().toISOString(), tracks, missingTracks };
+  const images=[];const imageFiles=[];
+  const urls=new Set([story.coverImage,...Object.values(story.nodes).flatMap(n=>[n.image,...n.choices.map(c=>c.illustration)])].filter(v=>/^\/media\/[a-f0-9]{64}\.jpg$/.test(v||'')));
+  for(const url of urls){try{const response=await fetch(url);if(!response.ok)continue;const file='images/'+url.split('/').pop();images.push({url,file});imageFiles.push({name:file,data:await response.blob()});}catch{}}
+  const manifest = { schemaVersion: 2, packageVersion: 2, storyId: story.id, generatedAt: new Date().toISOString(), tracks, missingTracks, images };
   const review = buildReviewPackage(story, {
     creationContext: story.creationContext || null,
     playedPath: story.playedPath || []
@@ -76,7 +80,7 @@ export async function createStoryPackage(story, { onProgress = () => {} } = {}) 
     { name: 'review.json', data: json(review) },
     { name: 'audio/manifest.json', data: json(manifest) },
     { name: 'README.md', data: readme },
-    ...audioFiles
+    ...audioFiles,...imageFiles
   ]);
   return { blob, audioCount: audioFiles.length, missingCount: missingTracks.length };
 }
@@ -88,18 +92,18 @@ export async function importStoryPackage(file) {
   if (!storyBytes || !manifestBytes) throw new Error('Ce ZIP ne contient pas une histoire complète.');
   const story = JSON.parse(decodeZipText(storyBytes));
   const manifest = JSON.parse(decodeZipText(manifestBytes));
-  const draft = await saveDraft(story, story.creationContext || null);
+  if(manifest.images?.length){if(!('caches' in globalThis))throw Error('Le stockage des illustrations hors ligne nécessite HTTPS.');const cache=await caches.open('histoires-media-v3');for(const image of manifest.images){if(!/^\/media\/[a-f0-9]{64}\.jpg$/.test(image.url||''))continue;const bytes=files.get(image.file);if(!bytes)throw Error('Illustration absente du ZIP.');await cache.put(image.url,new Response(bytes,{headers:{'Content-Type':'image/jpeg'}}));}}
   let audioCount = 0;
   for (const [trackKey, track] of Object.entries(manifest.tracks || {})) {
     const bytes = files.get(`audio/${track.file}`);
     const [, nodeId] = trackKey.split(':');
     if (!bytes || !nodeId || !track.textHash) continue;
     await putAudioCacheEntry({
-      id: portableAudioId({ storyId: draft.id, nodeId, textHash: track.textHash }),
+      id: portableAudioId({ storyId: story.id, nodeId, textHash: track.textHash }),
       dataUrl: dataUrlFromBytes(bytes, track.format === 'wav' || /\.wav$/i.test(track.file) ? 'audio/wav' : 'audio/mpeg'),
       createdAt: Date.now(),
       textHash: track.textHash,
-      storyId: draft.id,
+      storyId: story.id,
       nodeId,
       voice: track.voice,
       provider: 'imported-package',
@@ -107,6 +111,7 @@ export async function importStoryPackage(file) {
     });
     audioCount += 1;
   }
+  const draft = await saveDraft(story, story.creationContext || null);
   return { story: draft, audioCount };
 }
 

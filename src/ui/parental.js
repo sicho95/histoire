@@ -56,6 +56,12 @@ export function downloadJson(payload, filename) {
 export function renderParental() {
   const settings = getSettings();
   const secrets = getSecrets();
+  if(document.documentElement.dataset.backend==='nas') {
+    const groq=document.getElementById('groq-key');for(const label of groq.closest('section').querySelectorAll('label'))label.hidden=true;
+    groq.closest('section').querySelectorAll('p.supporting')[1]?.setAttribute('hidden','');
+    document.getElementById('tts-provider').closest('section').hidden=true;
+    document.getElementById('parent-pin').value=settings.pin||'';return;
+  }
   document.getElementById('groq-key').value = secrets.groqApiKey || '';
   document.getElementById('openai-key').value = secrets.openaiApiKey || '';
   document.getElementById('google-ai-key').value = secrets.googleAiKey || '';
@@ -72,6 +78,7 @@ export function initParental() {
   document.getElementById('save-settings').onclick = () => {
     const pin = document.getElementById('parent-pin').value.trim();
     if (!/^\d{4}$/.test(pin)) return showToast('Choisissez un code Parents de 4 chiffres.');
+    if(document.documentElement.dataset.backend==='nas'){saveSettings({...getSettings(),pin});document.getElementById('settings-status').textContent='Code Parents enregistré sur cet appareil.';showToast('Code Parents enregistré.');return;}
     const settings = {
       ...getSettings(),
       pin,

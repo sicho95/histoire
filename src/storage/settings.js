@@ -99,4 +99,4 @@ export function clearSecrets() {
   localStorage.removeItem(DEVICE_SECRET_KEY);
 }
 
-export function hasGenerationKey() { return Boolean(getSecrets().groqApiKey); }
+export function hasGenerationKey() { return (typeof document !== "undefined" && document.documentElement.dataset.backend === "nas") || Boolean(getSecrets().groqApiKey); }

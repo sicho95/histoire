@@ -50,6 +50,8 @@ function normalizeNode(raw, id) {
     id: raw.id || id,
     headline: String(raw.headline || id || 'Une nouvelle scène').trim(),
     coverEmoji: raw.coverEmoji || raw.cover_emoji || '📖',
+    image: /^\/media\/[a-f0-9]{64}\.jpg$/.test(raw.image||'')?raw.image:'',
+    sharedChoices: Boolean(raw.sharedChoices),
     text: String(raw.text || '').trim(),
     question: terminal || nextNode ? '' : String(raw.question || 'Que choisis-tu ?').trim(),
     isEnding: Boolean(terminal),
@@ -105,6 +107,7 @@ export function normalizeStory(raw, meta = {}) {
     storyBible: normalizeStoryBible(raw, raw),
     nodes,
     source: meta.source || raw.source || (raw.is_user_created ? 'child-draft' : 'import'),
+    serverPublished: Boolean(raw.serverPublished),
     revision: Number(meta.revision ?? raw.revision ?? 1),
     status: raw.status || (meta.source === 'github' ? 'published' : 'draft'),
     createdAt: raw.createdAt || raw.created_at || new Date().toISOString(),
@@ -114,7 +117,7 @@ export function normalizeStory(raw, meta = {}) {
 
 export function harmonizeCreatedStoryOpening(input) {
   const story = structuredClone(input);
-  if (story.source !== 'child-draft') return story;
+  if (story.source !== 'child-draft' || story.serverPublished) return story;
   const preludeIds = [];
   let node = story.nodes[story.startNode];
   const seen = new Set();
@@ -151,6 +154,8 @@ export function storyToPortable(story) {
       id: node.id,
       headline: node.headline,
       coverEmoji: node.coverEmoji,
+      image: node.image,
+      sharedChoices: node.sharedChoices,
       text: node.text,
       question: node.question,
       isEnding: node.isEnding,
@@ -170,6 +175,7 @@ export function storyToPortable(story) {
     creationContext: story.creationContext || null,
     playedPath: story.playedPath || [],
     source: normalized.source,
+    serverPublished: normalized.serverPublished,
     revision: normalized.revision,
     status: normalized.status,
     createdAt: normalized.createdAt,

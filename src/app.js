@@ -8,7 +8,8 @@ import { initWizard } from './ui/wizard.js';
 import { showToast } from './ui/toast.js';
 import { initPwaUpdates } from './pwa/update.js';
 import { onNetworkStateChange, startNetworkWatcher } from './core/network.js';
-import { getSecrets, getSettings, saveSettings } from './storage/settings.js';
+import { hasGenerationKey, getSettings, saveSettings } from './storage/settings.js';
+import { initSharedLibrary, renderSharedLibrary } from './ui/shared-library.js';
 import { readerPassageIsOpen, toggleReaderPassage } from './ui/reader.js';
 
 function goHome() { pauseAudio(); setView('view-home'); renderHome(); }
@@ -43,7 +44,7 @@ function initNavigation() {
     };
   });
   document.getElementById('start-studio').onclick = () => {
-    if (getSecrets().groqApiKey) setView('view-studio');
+    if (hasGenerationKey()) setView('view-studio');
   };
   document.getElementById('reader-close').onclick = goHome;
   document.getElementById('reader-audio').onclick = () => state.isNarrating ? pauseAudio() : replayCurrentNode();
@@ -81,6 +82,8 @@ async function init() {
   initNavigation();
   initParental();
   initWizard();
+  initSharedLibrary();
+  document.addEventListener('histoire:local-changed',()=>void renderLibrary());
   refreshCreationAvailability();
   window.addEventListener('app:secretsChanged', refreshCreationAvailability);
   state.stories = await bootstrapStories();

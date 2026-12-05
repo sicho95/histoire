@@ -1,8 +1,10 @@
 export function isEditorialChoiceArt(choice) {
-  return !choice?.learned && String(choice?.illustration || '').includes('/assets/stories/');
+  return /^\/media\/[a-f0-9]{64}\.jpg$/.test(choice?.illustration||'') || (!choice?.learned && String(choice?.illustration || '').includes('/assets/stories/'));
 }
 
-export function currentPassageImage(story, path = []) {
+export function currentPassageImage(story, path = [], nodeId = '') {
+  const image=story?.nodes?.[nodeId]?.image;
+  if(/^\/media\/[a-f0-9]{64}\.jpg$/.test(image||''))return image;
   const latestChoice = [...path].reverse().find(step => Object.hasOwn(step, 'choice'));
   return isEditorialChoiceArt(latestChoice) ? latestChoice.illustration : (story?.coverImage || '');
 }

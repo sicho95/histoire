@@ -1,4 +1,4 @@
-import { getSecrets } from '../storage/settings.js';
+import { hasGenerationKey } from '../storage/settings.js';
 import { currentNode, state } from '../core/state.js';
 import { pickDisplayChoices } from '../core/choices.js';
 import { chooseOption } from '../core/engine.js';
@@ -89,7 +89,7 @@ export function renderReader({ phase = 'narration', preserve = false, resetPage 
   document.getElementById('reader-headline').textContent = node.headline;
   document.getElementById('reader-emoji').textContent = node.coverEmoji;
   const art = document.getElementById('reader-cover-art');
-  const passageImage = currentPassageImage(state.currentStory, state.path);
+  const passageImage = currentPassageImage(state.currentStory, state.path, node.id);
   art.src = passageImage;
   art.classList.toggle('hidden', !passageImage);
   document.getElementById('reader-emoji').classList.toggle('hidden', Boolean(passageImage));
@@ -138,7 +138,7 @@ export function renderReader({ phase = 'narration', preserve = false, resetPage 
     button.onclick = () => chooseOption(choice);
     choices.append(button);
   }
-  const hasKey = Boolean(getSecrets().groqApiKey);
+  const hasKey = hasGenerationKey();
   const voiceAvailable = hasKey && navigator.onLine && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
   document.getElementById('speak-choice').classList.toggle('hidden', !voiceAvailable);
   document.getElementById('voice-help').classList.add('hidden');
