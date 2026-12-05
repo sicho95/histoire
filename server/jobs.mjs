@@ -119,7 +119,7 @@ export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish
     const check=validateStory(c.story);if(!check.ok)fail(check.errors.join(' '));
     const images=c.editorial?[]:artJobs(c.story,c.plan.visual,job.kind==='branch');
     const art=images.find(x=>!c.art[x.key]);
-    if(art){c.art[art.key]=await image(art.prompt);return {checkpoint:c,progress:50+20*Object.keys(c.art).length/images.length,stage:'Illustrations '+Object.keys(c.art).length+'/'+images.length};}
+    if(art){const reference=c.art.cover||(/^\/media\/[a-f0-9]{64}\.jpg$/.test(c.story.coverImage||'')?c.story.coverImage.split('/').pop():'');c.art[art.key]=await image(art.prompt,art.key==='cover'?'':reference);return {checkpoint:c,progress:50+20*Object.keys(c.art).length/images.length,stage:'Illustrations '+Object.keys(c.art).length+'/'+images.length};}
     // Fabriquer les questions avec les illustrations définitives, donc les bons repères de choix.
     const story=applyArt(c.story,c.art);
     const audio=narrationJobs(story);
@@ -131,7 +131,7 @@ export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish
     const duration=measuredRoutes(story,c.tracks);
     if(!c.editorial)story.durationMinutes=Math.max(1,Math.round((duration.minSeconds+duration.maxSeconds)/120));
     const portable=storyToPortable(story);
-    const manifest={schemaVersion:2,packageVersion:2,storyId:story.id,generatedAt:new Date().toISOString(),duration,tracks:{},missingTracks:[],images:[]};
+    const manifest={schemaVersion:2,packageVersion:2,storyId:story.id,generatedAt:new Date().toISOString(),duration,requestedMinutes:job.kind==='story'?input.duration:null,tracks:{},missingTracks:[],images:[]};
     const entries=[];
     for(const [id,t] of Object.entries(c.tracks)){
       const file='mp3/'+story.id+'/'+id+'.mp3';
@@ -146,7 +146,7 @@ export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish
     const review=buildReviewPackage(story);
     const zip=await createZip([{name:'story.json',data:JSON.stringify(portable)},{name:'review.json',data:JSON.stringify(review)},{name:'audio/manifest.json',data:JSON.stringify(manifest)},...entries]);
     await mkdir(packageDir,{recursive:true});
-    const packageFile=story.id+'-r'+story.revision+'.zip';
+    const packageFile=story.id+'-r'+story.revision+'-'+job.id+'.zip';
     const filename=join(packageDir,packageFile),tmp=filename+'.tmp';
     await writeFile(tmp,new Uint8Array(await zip.arrayBuffer()));await rename(tmp,filename);
     await publish({story:portable,visual:c.plan.visual,manifest,tracks:c.tracks,baseId:c.baseId||null,editorial:Boolean(c.editorial),packageFile,publicationJobId:job.id});

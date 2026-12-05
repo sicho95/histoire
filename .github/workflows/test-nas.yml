@@ -1,0 +1,36 @@
+name: Recette SichoHistoire NAS
+on:
+  push:
+    branches: [feature/v3.1.0-nas]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests et catalogue existant
+        run: npm run check
+      - name: Vérifier la syntaxe serveur et navigateur
+        run: |
+          find server src admin -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n 1 node --check
+      - name: Construire le conteneur
+        run: docker build -t sichohistoire:ci .
+      - name: Démarrage et contrôle de l'API
+        run: |
+          docker run -d --name histoire-ci -p 8080:8080 -e PUBLIC_ORIGIN=http://localhost:8080 -e ADMIN_EMAIL=admin@example.invalid -e ADMIN_PASSWORD=ci-only-long-password-1234 -e FREE_ONLY=true -e REGENERATE_EDITORIAL=false sichohistoire:ci
+          trap 'docker logs histoire-ci; docker rm -f histoire-ci' EXIT
+          for n in $(seq 1 30); do curl -fsS http://localhost:8080/health && break; sleep 2; done
+          curl -fsS http://localhost:8080/health
+          curl -fsS http://localhost:8080/ | grep -q 'data-backend="nas"'
+          curl -fsS http://localhost:8080/api/v3/stories | grep -q '"stories"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v3/admin/status)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/v3/jobs -H 'Content-Type: application/json' -d '{}')" = 403
+          curl -fsS -c /tmp/cookies -X POST http://localhost:8080/api/v3/admin/login -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' -H 'X-Sicho-Request: 1' -d '{"email":"admin@example.invalid","password":"ci-only-long-password-1234"}'
+          curl -fsS -b /tmp/cookies http://localhost:8080/api/v3/admin/status

@@ -8,8 +8,8 @@ export function createStore(file) {
  const now=()=>Date.now(),day=()=>new Date().toISOString().slice(0,10);
  const store={
   db,
-  consume(kind,limit){if(!Number.isFinite(limit)||limit<1)return false;const r=db.prepare("INSERT INTO budgets(day,kind,n) VALUES(?,?,1) ON CONFLICT(day,kind) DO UPDATE SET n=n+1 WHERE n<? RETURNING n").get(day(),kind,limit);return Boolean(r);},
-  usage(){return db.prepare('SELECT kind,n FROM budgets WHERE day=?').all(day()).filter(x=>!x.kind.startsWith('client:'));},
+  consume(kind,limit,amount=1){if(!Number.isFinite(limit)||!Number.isInteger(amount)||amount<1||amount>limit)return false;const r=db.prepare("INSERT INTO budgets(day,kind,n) VALUES(?,?,?) ON CONFLICT(day,kind) DO UPDATE SET n=n+excluded.n WHERE n+excluded.n<=? RETURNING n").get(day(),kind,amount,limit);return Boolean(r);},
+  usage(){return db.prepare('SELECT kind,n FROM budgets WHERE day=?').all(day()).filter(x=>!x.kind.includes(':client')&&!/^(client|login|report|push):/.test(x.kind));},
   enqueue(kind,input,client){
     const max=Number(process.env.MAX_QUEUE||12);
     if(db.prepare("SELECT count(*) n FROM jobs WHERE status IN ('queued','running','waiting')").get().n>=max)throw Error('La file est pleine, reviens plus tard.');

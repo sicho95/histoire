@@ -33,18 +33,21 @@ export function hashText(text) {
 }
 export function createProviders({mediaDir,consume,env=process.env}) {
   const models=['openai/gpt-oss-120b','openai/gpt-oss-20b'];
-  let groqAfter=0;
+  const groqAfter=new Map();
   const inflight=new Map();
   async function jsonAI(system,user,maxTokens=1500,attempt=0) {
     if(!env.GROQ_API_KEY) throw Error('GROQ_API_KEY absente sur le NAS.');
-    if(Date.now()<groqAfter) throw new Deferred('Quota Groq : reprise automatique.',groqAfter-Date.now());
+    const preferred=attempt>=2?[models[1],models[0]]:models;
+    const userText=JSON.stringify(user),estimated=Math.ceil((Buffer.byteLength(system)+Buffer.byteLength(userText))/2.5)+maxTokens+250;
+    let model;
+    for(const m of preferred){if(Date.now()<(groqAfter.get(m)||0))continue;if(consume('tokens:'+m,Number(env.MAX_GROQ_TOKENS_DAY||150000),estimated)){model=m;break;}}
+    if(!model){const next=Math.min(...models.map(m=>Math.max(Date.now()+60000,groqAfter.get(m)||0)));throw new Deferred('Budget ou quota Groq : reprise automatique.',Math.max(60000,next-Date.now()));}
     if(!consume('groq',Number(env.MAX_GROQ_REQUESTS_DAY||160))) throw new Deferred('Budget quotidien de requêtes Groq atteint.',3600000);
-    const model=models[attempt>=2?1:0];
-    const res=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model,reasoning_effort:'low',max_completion_tokens:maxTokens,response_format:{type:'json_object'},messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(user)}]})});
-    if(res.status===429){groqAfter=Date.now()+retryMs(res);throw new Deferred('Quota Groq : reprise automatique.',groqAfter-Date.now());}
+    const res=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model,reasoning_effort:'low',max_completion_tokens:maxTokens,response_format:{type:'json_object'},messages:[{role:'system',content:system},{role:'user',content:userText}]})});
+    if(res.status===429){groqAfter.set(model,Date.now()+retryMs(res));throw new Deferred('Quota Groq : reprise automatique.',6000);}
     if(!res.ok) throw Error('Groq HTTP '+res.status);
     const remaining=Number(res.headers.get('x-ratelimit-remaining-tokens'));
-    if(res.headers.has('x-ratelimit-remaining-tokens')&&remaining<2500) groqAfter=Date.now()+retryMs(res);
+    if(res.headers.has('x-ratelimit-remaining-tokens')&&remaining<2500)groqAfter.set(model,Date.now()+retryMs(res));
     const j=await res.json(),choice=j.choices?.[0];
     if(choice?.finish_reason==='length') throw Error('Réponse IA tronquée.');
     return JSON.parse(choice?.message?.content||'');
@@ -69,16 +72,22 @@ export function createProviders({mediaDir,consume,env=process.env}) {
     })();
     inflight.set(key,task);try{return await task;}finally{inflight.delete(key);}
   }
-  async function image(prompt) {
+  async function image(prompt,reference='') {
     if(!env.CF_ACCOUNT_ID||!env.CF_API_TOKEN) throw Error('Illustrations non configurées.');
-    const model='@cf/black-forest-labs/flux-1-schnell';
-    const key=sha(model+'|'+prompt)+'.jpg',file=join(mediaDir,key);
+    const useRef=/^[a-f0-9]{64}\.jpg$/.test(reference||'')&&env.IMAGE_REFERENCES!=='false';
+    const model=useRef?'@cf/black-forest-labs/flux-2-klein-4b':'@cf/black-forest-labs/flux-1-schnell';
+    prompt=String(prompt).slice(0,1850);
+    const key=sha(model+'|'+prompt+'|'+reference)+'.jpg',file=join(mediaDir,key);
     await mkdir(mediaDir,{recursive:true});
     try{if((await stat(file)).size>1000)return key;}catch{}
-    if(!consume('image',Number(env.MAX_IMAGES_DAY||12))) throw new Deferred('Budget quotidien illustrations atteint.',3600000);
-    const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(env.CF_ACCOUNT_ID)+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+env.CF_API_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({prompt,steps:4}),signal:AbortSignal.timeout(120000)});
+    if(!consume('image',Number(env.MAX_IMAGES_DAY||80))) throw new Deferred('Budget quotidien illustrations atteint.',3600000);
+    // Réservation prudente, couvre la sortie 768x768 et une référence 480px.
+    if(!consume('image-neurons',Number(env.MAX_CF_NEURONS_DAY||8000),useRef?120:75))throw new Deferred('Budget Cloudflare gratuit atteint.',3600000);
+    const headers={Authorization:'Bearer '+env.CF_API_TOKEN};let payload;
+    if(useRef){const {stdout}=await run('ffmpeg',['-nostdin','-v','error','-i',join(mediaDir,reference),'-vf','scale=480:480:force_original_aspect_ratio=decrease','-frames:v','1','-f','image2pipe','-vcodec','mjpeg','pipe:1'],{timeout:30000,encoding:'buffer',maxBuffer:2*1024*1024});const form=new FormData();form.append('prompt','Reprends exactement le héros, ses vêtements, les couleurs et le style de image 0. Nouvelle composition : '+prompt);form.append('width','768');form.append('height','768');form.append('input_image_0',new Blob([stdout],{type:'image/jpeg'}),'hero.jpg');payload=form;}else{headers['Content-Type']='application/json';payload=JSON.stringify({prompt,steps:4});}
+    const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(env.CF_ACCOUNT_ID)+'/ai/run/'+model,{method:'POST',headers,body:payload,signal:AbortSignal.timeout(120000)});
     if(response.status===429)throw new Deferred('Quota illustrations Cloudflare.',3600000);
-    if(!response.ok)throw Error('Cloudflare images HTTP '+response.status);
+    if(!response.ok){if(useRef&&[400,403,404,415,422].includes(response.status))return image(prompt,'');throw Error('Cloudflare images HTTP '+response.status);}
     let bytes;
     if((response.headers.get('content-type')||'').includes('json')){
       const j=await response.json();if(!j.success||!j.result?.image)throw Error('Image non renvoyée par Cloudflare.');
