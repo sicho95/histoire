@@ -13,7 +13,7 @@ export async function renderSharedLibrary(){
  busy=true;
  try{
   const [{stories},{jobs},local]=await Promise.all([nasRequest('stories'),nasRequest('jobs'),getDrafts()]);
-  const localIds=new Set(local.map(s=>s.id));
+  const localIds=new Map(local.map(s=>[s.id,s.revision]));
   const ready=el('section',undefined,'shared-shelf');ready.append(el('h2','Bibliothèque collaborative'));
   if(!stories.length)ready.append(el('p','Les premières créations publiques apparaîtront ici.','supporting'));
   for(const s of stories){
@@ -23,7 +23,7 @@ export async function renderSharedLibrary(){
     main.append(el('h3',s.title),el('p',s.ageRange+' · '+s.durationMinutes+' min'+(s.baseId?' · variante':''),'supporting'));
     const controls=el('div',undefined,'draft-actions');
     controls.append(action('Lire',async()=>startStory(await publicStory(s.id)),'primary-button'),
-      action(localIds.has(s.id)?'Hors ligne ✓':'Télécharger',async b=>{b.textContent='Téléchargement…';const result=await downloadStory(s.id);b.textContent='Hors ligne ✓';showToast('Histoire, voix et illustrations enregistrées.');document.dispatchEvent(new Event('histoire:local-changed'));}),
+      action(Number(localIds.get(s.id))===Number(s.revision)?'Hors ligne ✓':localIds.has(s.id)?'Actualiser hors ligne':'Télécharger',async b=>{b.textContent='Téléchargement…';const result=await downloadStory(s.id);b.textContent='Hors ligne ✓';showToast('Histoire, voix et illustrations enregistrées.');document.dispatchEvent(new Event('histoire:local-changed'));}),
       action('Signaler',async()=>{const reason=prompt('Pourquoi faut-il vérifier cette histoire ?','Contenu à vérifier');if(reason)await nasRequest('stories/'+s.id+'/report',{method:'POST',body:{reason}});},'text-button'));
     main.append(controls);card.append(main);ready.append(card);
   }

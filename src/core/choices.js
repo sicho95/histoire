@@ -1,4 +1,14 @@
 const displayedByNode = new WeakMap();
+const sharedViewByNode=new WeakMap();
+export function choiceViews(node){
+  const choices=node?.choices||[];if(!node?.sharedChoices||choices.length<=3)return [choices.slice(0,3)];
+  const originals=choices.filter(c=>!c.learned),learned=choices.filter(c=>c.learned).reverse();
+  const first=originals.slice(0,2);const variants=learned.map(c=>[...first,c].slice(0,3));
+  if(originals.length>2)variants.push(originals.slice(0,3));
+  return variants.length?variants:[choices.slice(0,3)];
+}
+export function questionTrackId(node,index=sharedViewByNode.get(node)||0){return node.id+'-question'+(index?'-v'+index:'');}
+export function advanceChoiceView(node){const variants=choiceViews(node);sharedViewByNode.set(node,((sharedViewByNode.get(node)||0)+1)%variants.length);return variants.length;}
 
 function shuffled(values, random) {
   const copy = [...values];
@@ -12,7 +22,7 @@ function shuffled(values, random) {
 export function pickDisplayChoices(node, random = Math.random) {
   const choices = node?.choices || [];
   if (choices.length <= 3) return choices;
-  if(node.sharedChoices){const originals=choices.filter(c=>!c.learned),learned=choices.filter(c=>c.learned);return [...originals.slice(0,2),...learned.slice(-1),...originals.slice(2)].slice(0,3);}
+  if(node.sharedChoices)return choiceViews(node)[sharedViewByNode.get(node)||0];
   if (displayedByNode.has(node)) return displayedByNode.get(node);
 
   const count = random() < 0.7 ? 3 : 2;

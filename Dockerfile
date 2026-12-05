@@ -1,6 +1,6 @@
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN python3 -m venv /opt/edge && /opt/edge/bin/pip install --no-cache-dir 'edge-tts==7.2.3'
+RUN python3 -m venv /opt/edge && /opt/edge/bin/pip install --no-cache-dir 'edge-tts==7.4.2'
 ENV PATH="/opt/edge/bin:$PATH" NODE_ENV=production DATA_DIR=/data PORT=8080
 WORKDIR /app
 COPY . .

@@ -7,7 +7,7 @@ import { weaveChoice } from './weaver.js';
 import { renderReader, syncReaderToNarration } from '../ui/reader.js';
 import { renderEndScreen } from '../ui/end_screen.js';
 import { showToast } from '../ui/toast.js';
-import { pickDisplayChoices } from './choices.js';
+import { pickDisplayChoices, questionTrackId } from './choices.js';
 import { restorePlaybackAudioSession } from '../audio/audio-session.js';
 
 let playbackToken = 0;
@@ -49,7 +49,7 @@ async function askCurrentQuestion(token = playbackToken) {
   const spokenPrompt = buildSpokenChoicePrompt(node.question, displayedChoices, { ageBand: state.currentStory.ageBand });
   state.isNarrating = true;
   renderReader({ phase: 'choice', preserve: true });
-  await speak(spokenPrompt, { ...narrationContext(node), nodeId: `${node.id}-question`, narration: { ...node.narration, pace: 'slow' } });
+  await speak(spokenPrompt, { ...narrationContext(node), nodeId: questionTrackId(node), narration: { ...node.narration, pace: 'slow' } });
   if (token !== playbackToken) return;
   state.isNarrating = false;
   renderReader({ phase: 'choice', preserve: true });

@@ -8,7 +8,7 @@ export async function nasRequest(path,{method='GET',body,signal}={}){
   return data;
 }
 export async function submitStory(input){return nasRequest('jobs',{method:'POST',body:{input,public:true}});}
-export async function submitBranch(storyId,nodeId,transcript){return nasRequest('branches',{method:'POST',body:{storyId,nodeId,transcript,public:true}});}
+export async function submitBranch(storyId,nodeId,transcript,path=[]){return nasRequest('branches',{method:'POST',body:{storyId,nodeId,transcript,path:path.map(p=>p.nodeId).filter(Boolean).slice(-5),public:true}});}
 export async function publicStory(id){
  const data=await nasRequest('stories/'+encodeURIComponent(id));
  return normalizeStory(data.story);

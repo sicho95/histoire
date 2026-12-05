@@ -1,6 +1,6 @@
 import { hasGenerationKey } from '../storage/settings.js';
 import { currentNode, state } from '../core/state.js';
-import { pickDisplayChoices } from '../core/choices.js';
+import { pickDisplayChoices, choiceViews, advanceChoiceView } from '../core/choices.js';
 import { chooseOption } from '../core/engine.js';
 import { getSettings } from '../storage/settings.js';
 import { currentPassageImage, generatedChoiceColor, isEditorialChoiceArt, preschoolChoiceColor } from '../core/illustrations.js';
@@ -138,6 +138,7 @@ export function renderReader({ phase = 'narration', preserve = false, resetPage 
     button.onclick = () => chooseOption(choice);
     choices.append(button);
   }
+  if(node.sharedChoices&&choiceViews(node).length>1){const more=document.createElement('button');more.type='button';more.className='secondary-button';more.textContent='Voir les autres idées';more.onclick=()=>{advanceChoiceView(node);renderReader({phase:'choice',preserve:true});if(!quietMode)document.getElementById('replay-question').click();};choices.append(more);}
   const hasKey = hasGenerationKey();
   const voiceAvailable = hasKey && navigator.onLine && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
   document.getElementById('speak-choice').classList.toggle('hidden', !voiceAvailable);

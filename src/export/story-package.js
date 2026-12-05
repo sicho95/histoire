@@ -3,7 +3,7 @@ import { buildSpokenChoicePrompt } from '../audio/choice-prompt.js';
 import { buildReviewPackage, storyToPortable } from '../core/story-model.js';
 import { putAudioCacheEntry } from '../storage/audio_cache.js';
 import { saveDraft } from '../storage/database.js';
-import { pickDisplayChoices } from '../core/choices.js';
+import { pickDisplayChoices, choiceViews, questionTrackId } from '../core/choices.js';
 import { createZip, decodeZipText, readZip } from './zip.js';
 
 function json(value) {
@@ -21,7 +21,7 @@ function narrationJobs(story) {
   }];
   for (const node of Object.values(story.nodes)) {
     jobs.push({ ...common, nodeId: node.id, kind: 'scene', text: node.text, narration: node.narration });
-    if (node.question) jobs.push({ ...common, nodeId: `${node.id}-question`, kind: 'question', text: buildSpokenChoicePrompt(node.question, pickDisplayChoices(node), {ageBand:story.ageBand}), narration: { ...node.narration, pace: 'slow' } });
+    if (node.question) for(const [index,choices] of (node.sharedChoices?choiceViews(node):[pickDisplayChoices(node)]).entries())jobs.push({ ...common, nodeId: questionTrackId(node,index), kind: 'question', text: buildSpokenChoicePrompt(node.question, choices, {ageBand:story.ageBand}), narration: { ...node.narration, pace: 'slow' } });
   }
   return jobs.filter(job => job.text);
 }

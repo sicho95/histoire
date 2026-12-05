@@ -10,7 +10,8 @@ import { createJobRunner } from './jobs.mjs';
 import { normalizeInput } from './graph.mjs';
 const E=process.env,PORT=Number(E.PORT||8080),data=resolve(E.DATA_DIR||'/data'),staticDir=resolve(E.STATIC_DIR||'.webapp-build'),mediaDir=join(data,'media'),packageDir=join(data,'packages');
 const origin=String(E.PUBLIC_ORIGIN||'').replace(/\/$/,'');
-const email=String(E.ADMIN_EMAIL||'sicho95@gmail.com').toLowerCase();
+const email=String(E.ADMIN_EMAIL||'').trim().toLowerCase();
+if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))throw Error('ADMIN_EMAIL doit être une adresse valide.');
 const adminPassword=String(E.ADMIN_PASSWORD||'');
 if(adminPassword.length<16||adminPassword.startsWith('REMPLACER_'))throw Error('ADMIN_PASSWORD doit comporter au moins 16 caractères.');
 if(E.FREE_ONLY!=='true')throw Error('FREE_ONLY=true obligatoire. Utiliser uniquement des comptes fournisseurs gratuits.');
@@ -107,7 +108,8 @@ const server=http.createServer(async(req,res)=>{
     const b=await body(req);if(b.public!==true)return problem(res,400,'Confirme la publication de la variante.');
     const story=await loadStory(String(b.storyId||''));
     if(!story)return problem(res,404,'Histoire publique introuvable.');
-    const input={storyId:String(b.storyId),nodeId:String(b.nodeId||'').slice(0,80),transcript:cleanIdea(b.transcript)};
+    const branchKey=story.editorial?'collab-'+String(b.storyId).slice(0,56):story.story.id;
+    const input={storyId:String(b.storyId),branchKey,nodeId:String(b.nodeId||'').slice(0,80),transcript:cleanIdea(b.transcript),path:Array.isArray(b.path)?b.path.filter(x=>typeof x==='string'&&idOk(x)).slice(-5):[]};
     return send(res,202,publicJob(store.enqueue('branch',input,client(req))));
   }
   let m;
@@ -122,8 +124,8 @@ const server=http.createServer(async(req,res)=>{
     const p=store.story(m[1]);return p?send(res,200,{story:p.story,manifest:p.manifest,baseId:p.baseId}):problem(res,404,'Histoire inconnue.');
   }
   if((m=/^\/api\/v3\/stories\/([a-z0-9-]+)\/package$/.exec(path))&&['GET','HEAD'].includes(method)){
-    if(!store.story(m[1]))return problem(res,404,'Histoire inconnue.');
-    return file(req,res,join(packageDir,m[1]+'.zip'),{download:m[1]+'.zip'});
+    const p=store.story(m[1]);if(!p)return problem(res,404,'Histoire inconnue.');
+    return file(req,res,join(packageDir,p.packageFile||m[1]+'.zip'),{download:m[1]+'.zip'});
   }
   if((m=/^\/api\/v3\/audio\/([a-z0-9-]+)\/([a-zA-Z0-9_-]+)$/.exec(path))&&['GET','HEAD'].includes(method)){
     const p=store.story(m[1]),t=p?.tracks?.[m[2]];
