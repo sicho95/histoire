@@ -86,6 +86,7 @@ export async function handleVoiceChoice() {
   const node = currentNode();
   if (!node) return;
   if (!hasGenerationKey()) return showToast('La génération n’est pas disponible.');
+  const branchToken=++playbackToken;stopSpeak();state.isNarrating=false;
   const button = document.getElementById('speak-choice');
   const help = document.getElementById('voice-help');
   button.disabled = true;
@@ -104,6 +105,7 @@ export async function handleVoiceChoice() {
   help.textContent = `J’ai entendu : « ${transcript} »`;
   try {
     const result = await weaveChoice({ story: state.currentStory, node, transcript, path: state.path, displayedChoices: pickDisplayChoices(node) });
+    if(branchToken!==playbackToken){showToast('Ta nouvelle idée est disponible dans la bibliothèque.');return;}
     if (result.story) state.currentStory = result.story;
     await chooseOption(result.matchedChoice);
   } catch (error) {

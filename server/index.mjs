@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { mkdir,readFile,stat } from 'node:fs/promises';
+import { mkdir,readFile,stat,writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { resolve,join,extname,sep } from 'node:path';
 import { randomBytes,createHmac,timingSafeEqual } from 'node:crypto';
@@ -12,7 +12,7 @@ const E=process.env,PORT=Number(E.PORT||8080),data=resolve(E.DATA_DIR||'/data'),
 const origin=String(E.PUBLIC_ORIGIN||'').replace(/\/$/,'');
 const email=String(E.ADMIN_EMAIL||'sicho95@gmail.com').toLowerCase();
 const adminPassword=String(E.ADMIN_PASSWORD||'');
-if(adminPassword.length<16)throw Error('ADMIN_PASSWORD doit comporter au moins 16 caractères.');
+if(adminPassword.length<16||adminPassword.startsWith('REMPLACER_'))throw Error('ADMIN_PASSWORD doit comporter au moins 16 caractères.');
 if(E.FREE_ONLY!=='true')throw Error('FREE_ONLY=true obligatoire. Utiliser uniquement des comptes fournisseurs gratuits.');
 if(!origin||!/^https?:\/\/[^/]+$/.test(origin))throw Error('PUBLIC_ORIGIN doit être l’adresse exacte de la PWA.');
 await mkdir(mediaDir,{recursive:true});await mkdir(packageDir,{recursive:true});
@@ -21,14 +21,14 @@ const providers=createProviders({mediaDir,consume:store.consume});
 let pushKeys;
 const pushPath=join(data,'vapid.json');
 try{pushKeys=JSON.parse(await readFile(pushPath,'utf8'));}catch{
-  const {writeFile}=await import('node:fs/promises');
   pushKeys=webpush.generateVAPIDKeys();
   await writeFile(pushPath,JSON.stringify(pushKeys),{mode:0o600});
 }
 webpush.setVapidDetails('mailto:'+email,pushKeys.publicKey,pushKeys.privateKey);
 const secret=randomBytes(32),sign=s=>createHmac('sha256',secret).update(s).digest('hex');
+const saltPath=join(data,'client-salt');let clientSalt;try{clientSalt=await readFile(saltPath);}catch{clientSalt=randomBytes(32);await writeFile(saltPath,clientSalt,{mode:0o600});}
 const eq=(a,b)=>{a=Buffer.from(String(a));b=Buffer.from(String(b));return a.length===b.length&&timingSafeEqual(a,b);};
-function client(req){return sign(E.TRUST_CLOUDFLARE==='true'?String(req.headers['cf-connecting-ip']||req.socket.remoteAddress):String(req.socket.remoteAddress)).slice(0,32);}
+function client(req){return createHmac('sha256',clientSalt).update(E.TRUST_CLOUDFLARE==='true'?String(req.headers['cf-connecting-ip']||req.socket.remoteAddress):String(req.socket.remoteAddress)).digest('hex').slice(0,32);}
 function auth(req){
  const token=String(req.headers.cookie||'').match(/(?:^|;\s*)sh_admin=([^;]+)/)?.[1]||'';
  const [stamp,nonce,sig]=token.split('.');
@@ -48,9 +48,11 @@ function idOk(id){return /^[a-z0-9][a-z0-9-]{0,80}$/i.test(id);}
 async function loadStory(id){
  if(!idOk(id))return null;
  const shared=store.story(id);if(shared)return shared;
- try{const catalog=JSON.parse(await readFile(join(staticDir,'stories/catalog.json'),'utf8'));const item=catalog.stories.find(s=>s.id===id);if(!item)return null;return {story:JSON.parse(await readFile(join(staticDir,'stories',item.file),'utf8')),editorial:true};}catch{return null;}
+ try{const catalog=JSON.parse(await readFile(join(staticDir,'stories/catalog.json'),'utf8'));const item=catalog.stories.find(s=>s.id===id);if(!item)return null;const story=JSON.parse(await readFile(join(staticDir,'stories',item.file),'utf8'));const manifest=JSON.parse(await readFile(join(staticDir,'audio/manifest.json'),'utf8'));const staticTracks=Object.fromEntries(Object.entries(manifest.tracks||{}).filter(([k])=>k.startsWith(id+':')).map(([k,t])=>[k.slice(id.length+1),{...t,absoluteFile:join(staticDir,'audio',t.file)}]));return {story,editorial:true,staticTracks};}catch{return null;}
 }
 const runner=createJobRunner({providers,mediaDir,packageDir,loadStory,publish:async p=>store.publish(p)});
+async function enqueueEditorial(){const catalog=JSON.parse(await readFile(join(staticDir,'stories/catalog.json'),'utf8'));for(const s of catalog.stories)store.enqueueEditorial(s.id);}
+if(E.REGENERATE_EDITORIAL==='true')await enqueueEditorial();
 let running=false;
 async function tick(){
  if(running)return;const job=store.next();if(!job)return;running=true;store.markRunning(job.id);
@@ -146,7 +148,8 @@ const server=http.createServer(async(req,res)=>{
     if(path==='/api/v3/admin/logout'&&method==='POST')return send(res,200,{ok:true},{'Set-Cookie':'sh_admin=; HttpOnly; SameSite=Strict; Path=/api/v3/admin; Max-Age=0'+(origin.startsWith('https:')?'; Secure':'')});
     if(path==='/api/v3/admin/action'&&method==='POST'){
       const b=await body(req);
-      if(b.action==='hide'&&idOk(String(b.id)))store.hide(b.id);
+      if(b.action==='regenerate-editorial'){await enqueueEditorial();}
+      else if(b.action==='hide'&&idOk(String(b.id)))store.hide(b.id);
       else if(['retry','cancel'].includes(b.action)&&idOk(String(b.id)))store.action(b.id,b.action);
       else return problem(res,400,'Action inconnue.');
       return send(res,200,{ok:true});

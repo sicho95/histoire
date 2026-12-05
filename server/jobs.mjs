@@ -21,11 +21,11 @@ export function narrationJobs(story){
   }
   return jobs;
 }
-function artJobs(story,visual){
-  const jobs=[{key:'cover',prompt:ART+visual+'. Couverture de '+story.title+'. '+story.intro}];
+function artJobs(story,visual,branch=false){
+  const jobs=story.coverImage?[]:[{key:'cover',prompt:ART+visual+'. Couverture de '+story.title+'. '+story.intro}];
   for(const node of Object.values(story.nodes)){
-    jobs.push({key:node.id,prompt:ART+visual+'. '+node.headline+'. '+node.text.slice(0,650)});
-    for(const choice of node.choices)jobs.push({key:node.id+'|'+choice.id,prompt:ART+visual+'. Une seule action très claire : '+choice.label+'. '+node.headline});
+    if(!node.image&&(!branch||node.id.startsWith('idea-')))jobs.push({key:node.id,prompt:ART+visual+'. '+node.headline+'. '+node.text.slice(0,650)});
+    for(const choice of node.choices){if(/^\/media\/[a-f0-9]{64}\.jpg$/.test(choice.illustration||'')||String(choice.illustration||'').includes('/assets/stories/'))continue;if(!branch||choice.learned||node.id.startsWith('idea-'))jobs.push({key:node.id+'|'+choice.id,prompt:ART+visual+'. Une seule action très claire : '+choice.label+'. '+node.headline});}
   }
   return jobs;
 }
@@ -57,16 +57,21 @@ async function sceneFor(ai,input,plan,layout,node,scenes,attempt){
 }
 async function reviewScene(ai,input,plan,node,attempt){
   const check=await ai(SAFE+' Vérifie cette scène d’histoire pour enfant : sécurité, vie privée, cohérence avec le résumé, qualité orale. Ne donne pas de nouveaux choix. JSON {safe:boolean,text:string,narration:{mood,pace,intensity}}. Si texte déjà bon, renvoie-le identique. Corrige seulement si nécessaire sans changer la longueur, les faits ou la continuité. Si contenu inadapté, safe:false.',
-    {age:input.age,bible:plan.storyBible,beat:plan.beats[node.id],scene:node.text,narration:node.narration},Math.min(2200,Math.max(900,wordCount(node.text)*4+400)),attempt);
+    {age:input.age,bible:plan.storyBible,beat:plan.beats[node.id],headline:node.headline,scene:node.text,question:node.question,choices:node.choices,narration:node.narration},Math.min(2200,Math.max(900,wordCount(node.text)*4+400)),attempt);
   if(check.safe!==true)fail('La relecture de sécurité a refusé la scène.');
   if(typeof check.text!=='string'||wordCount(check.text)<wordCount(node.text)*.8||wordCount(check.text)>wordCount(node.text)*1.25)fail('Relecture incomplète.');
   return {...node,text:check.text,narration:check.narration||node.narration};
 }
 export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish}){
-  const {jsonAI:ai,voice,image}=providers;
+  const {jsonAI:ai,voice,image,reuseVoice}=providers;
   return async function step(job){
     const c=job.checkpoint||{},input=job.input,attempt=job.attempts||0;
     c.scenes??={};c.tracks??={};c.art??={};c.reviewed??={};
+    if(job.kind==='editorial'&&!c.story){
+      const base=await loadStory(input.storyId);if(!base)fail('Histoire éditoriale introuvable.');
+      c.story=normalizeStory(base.story);c.plan={visual:'Illustrations éditoriales existantes',storyBible:c.story.storyBible};c.editorial=true;
+      return {checkpoint:c,progress:50,stage:'Nouvelle direction vocale éditoriale'};
+    }
     if(job.kind==='branch'&&!c.story){
       const base=await loadStory(input.storyId);
       if(!base)fail('Histoire introuvable.');
@@ -80,9 +85,13 @@ export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish
       const match=node.choices.find(x=>x.id===data.matchedChoiceId);
       if(match)return {done:true,result:{storyId:story.id,matchedChoiceId:match.id},checkpoint:c};
       const learned=attachGeneratedBranch({story,node,transcript:input.transcript,data});
+      node.sharedChoices=true;
+      if(base.tracks)c.baseTracks=base.tracks;
+      if(base.editorial&&base.staticTracks)c.staticTracks=base.staticTracks;
       // Les variantes sont des éditions autonomes, sans écrasement concurrent du récit initial.
       story.id='histoire-'+job.id;story.revision=1;story.updatedAt=new Date().toISOString();
       story.title=text(story.title,80)+' — une autre idée';
+      story.serverPublished=true;
       c.story=normalizeStory(story);c.branchChoiceId=learned.id;
       c.plan={visual:base.visual||'Illustration jeunesse aquarelle, cohérence avec les descriptions du récit',storyBible:story.storyBible};
       c.baseId=input.storyId;
@@ -95,7 +104,8 @@ export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish
       if(next){c.scenes[next.id]=await sceneFor(ai,input,c.plan,layout,next,c.scenes,attempt);return {checkpoint:c,progress:5+30*Object.keys(c.scenes).length/layout.length,stage:'Rédaction scène '+Object.keys(c.scenes).length+'/'+layout.length};}
       const unreviewed=layout.find(n=>!c.reviewed[n.id]);
       if(unreviewed){c.scenes[unreviewed.id]=await reviewScene(ai,input,c.plan,c.scenes[unreviewed.id],attempt);c.reviewed[unreviewed.id]=true;return {checkpoint:c,progress:35+15*Object.keys(c.reviewed).length/layout.length,stage:'Relecture '+Object.keys(c.reviewed).length+'/'+layout.length};}
-      if(!c.story){c.story=assembleStory(c.plan,c.scenes,input,'histoire-'+job.id);return {checkpoint:c,progress:50,stage:'Arbre narratif validé'};}
+      if(!c.story){c.story=assembleStory(c.plan,c.scenes,input,'histoire-'+job.id);c.story.serverPublished=true;return {checkpoint:c,progress:48,stage:'Arbre narratif validé'};}
+      if(!c.planReviewed){const r=await ai(SAFE+' Vérifie titre, introduction, bible et direction visuelle : sécurité enfant et absence de données personnelles. Réponds {safe:true} uniquement si tout est adapté, sinon {safe:false}.',{title:c.story.title,intro:c.story.intro,bible:c.story.storyBible,visual:c.plan.visual},600,attempt);if(r.safe!==true)fail('La relecture de sécurité a refusé la présentation.');c.planReviewed=true;return {checkpoint:c,progress:50,stage:'Présentation relue'};}
     }
     if(job.kind==='branch'&&!c.branchReviewed){
       const nodes=Object.values(c.story.nodes).filter(n=>n.id.startsWith('idea-'));
@@ -104,16 +114,19 @@ export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish
       c.branchReviewed=true;return {checkpoint:c,progress:50,stage:'Nouvelle branche relue'};
     }
     const check=validateStory(c.story);if(!check.ok)fail(check.errors.join(' '));
-    const images=artJobs(c.story,c.plan.visual);
+    const images=c.editorial?[]:artJobs(c.story,c.plan.visual,job.kind==='branch');
     const art=images.find(x=>!c.art[x.key]);
     if(art){c.art[art.key]=await image(art.prompt);return {checkpoint:c,progress:50+20*Object.keys(c.art).length/images.length,stage:'Illustrations '+Object.keys(c.art).length+'/'+images.length};}
     // Fabriquer les questions avec les illustrations définitives, donc les bons repères de choix.
     const story=applyArt(c.story,c.art);
     const audio=narrationJobs(story);
     const nextAudio=audio.find(x=>!c.tracks[x.nodeId]);
-    if(nextAudio){c.tracks[nextAudio.nodeId]=await voice(nextAudio.text,nextAudio);return {checkpoint:c,progress:70+25*Object.keys(c.tracks).length/audio.length,stage:'Narration '+Object.keys(c.tracks).length+'/'+audio.length};}
+    if(nextAudio){
+      const reused=job.kind==='branch'?await reuseVoice(nextAudio,c.baseTracks?.[nextAudio.nodeId],c.staticTracks?.[nextAudio.nodeId]):null;
+      c.tracks[nextAudio.nodeId]=reused||await voice(nextAudio.text,nextAudio);
+      return {checkpoint:c,progress:70+25*Object.keys(c.tracks).length/audio.length,stage:'Narration '+Object.keys(c.tracks).length+'/'+audio.length};}
     const duration=measuredRoutes(story,c.tracks);
-    story.durationMinutes=Math.max(1,Math.round((duration.minSeconds+duration.maxSeconds)/120));
+    if(!c.editorial)story.durationMinutes=Math.max(1,Math.round((duration.minSeconds+duration.maxSeconds)/120));
     const portable=storyToPortable(story);
     const manifest={schemaVersion:2,packageVersion:2,storyId:story.id,generatedAt:new Date().toISOString(),duration,tracks:{},missingTracks:[],images:[]};
     const entries=[];
@@ -122,7 +135,8 @@ export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish
       manifest.tracks[story.id+':'+id]={...t,file,format:'mp3',provider:'edge-nas',durationSeconds:t.duration};
       entries.push({name:'audio/'+file,data:new Uint8Array(await readFile(join(mediaDir,t.file)))});
     }
-    for(const f of new Set(Object.values(c.art))){
+    const urls=[story.coverImage,...Object.values(story.nodes).flatMap(n=>[n.image,...n.choices.map(ch=>ch.illustration)])].filter(v=>/^\/media\/[a-f0-9]{64}\.jpg$/.test(v||''));
+    for(const f of new Set(urls.map(url=>url.split('/').pop()))){
       manifest.images.push({url:'/media/'+f,file:'images/'+f});
       entries.push({name:'images/'+f,data:new Uint8Array(await readFile(join(mediaDir,f)))});
     }
@@ -131,7 +145,7 @@ export function createJobRunner({providers,mediaDir,packageDir,loadStory,publish
     await mkdir(packageDir,{recursive:true});
     const filename=join(packageDir,story.id+'.zip'),tmp=filename+'.tmp';
     await writeFile(tmp,new Uint8Array(await zip.arrayBuffer()));await rename(tmp,filename);
-    await publish({story:portable,visual:c.plan.visual,manifest,tracks:c.tracks,baseId:c.baseId||null});
+    await publish({story:portable,visual:c.plan.visual,manifest,tracks:c.tracks,baseId:c.baseId||null,editorial:Boolean(c.editorial)});
     return {done:true,checkpoint:c,result:{storyId:story.id,matchedChoiceId:c.branchChoiceId||null},stage:'Disponible',progress:100};
   };
 }

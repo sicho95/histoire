@@ -8,7 +8,7 @@ import { initWizard } from './ui/wizard.js';
 import { showToast } from './ui/toast.js';
 import { initPwaUpdates } from './pwa/update.js';
 import { onNetworkStateChange, startNetworkWatcher } from './core/network.js';
-import { hasGenerationKey, getSettings, saveSettings } from './storage/settings.js';
+import { clearSecrets, hasGenerationKey, getSettings, saveSettings } from './storage/settings.js';
 import { initSharedLibrary, renderSharedLibrary } from './ui/shared-library.js';
 import { readerPassageIsOpen, toggleReaderPassage } from './ui/reader.js';
 
@@ -78,6 +78,7 @@ function initNavigation() {
 }
 
 async function init() {
+  if(document.documentElement.dataset.backend==='nas')clearSecrets();
   applyTheme();
   initNavigation();
   initParental();

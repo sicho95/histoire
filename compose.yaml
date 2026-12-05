@@ -6,7 +6,22 @@ services:
     init: true
     ports:
       - "18889:8080"
-    env_file: .env
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://histoire.sicho.cc.cd}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-sicho95@gmail.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Mot de passe administrateur requis}
+      FREE_ONLY: ${FREE_ONLY:-true}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CF_ACCOUNT_ID: ${CF_ACCOUNT_ID:-}
+      CF_API_TOKEN: ${CF_API_TOKEN:-}
+      TRUST_CLOUDFLARE: ${TRUST_CLOUDFLARE:-true}
+      REGENERATE_EDITORIAL: ${REGENERATE_EDITORIAL:-true}
+      MAX_PUBLIC_JOBS_DAY: ${MAX_PUBLIC_JOBS_DAY:-8}
+      MAX_CLIENT_JOBS_DAY: ${MAX_CLIENT_JOBS_DAY:-3}
+      MAX_QUEUE: ${MAX_QUEUE:-12}
+      MAX_GROQ_REQUESTS_DAY: ${MAX_GROQ_REQUESTS_DAY:-160}
+      MAX_TTS_REQUESTS_DAY: ${MAX_TTS_REQUESTS_DAY:-250}
+      MAX_IMAGES_DAY: ${MAX_IMAGES_DAY:-80}
     volumes:
       - histoire_data:/data
     security_opt:

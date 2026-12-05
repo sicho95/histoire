@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 body[data-view="view-library"] #view-library{overflow-y:auto;overscroll-behavior:contain}
 .shared-shelf{display:grid;gap:.65rem;margin:1rem 0}
 .shared-shelf h2{font-size:1.1rem;margin:.3rem 0}

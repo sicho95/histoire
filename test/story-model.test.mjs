@@ -217,7 +217,8 @@ test('comprend un choix prononcé par son numéro affiché', () => {
   const choices = [{ id: 'a', label: 'La forêt' }, { id: 'b', label: 'Le bateau' }, { id: 'c', label: 'La lune' }];
   assert.equal(matchSpokenChoice({ choices }, 'je veux le choix numéro deux', choices)?.id, 'b');
   assert.equal(matchSpokenChoice({ choices }, 'le troisième', choices)?.id, 'c');
-  assert.equal(matchSpokenChoice({ choices }, 'choix rouge', choices)?.id, 'b');
+  assert.equal(matchSpokenChoice({ choices }, 'choix vert', choices)?.id, 'b');
+  assert.equal(matchSpokenChoice({ choices }, 'choix rouge', choices)?.id, 'c');
   assert.equal(matchSpokenChoice({ choices }, 'un passage secret', choices), null);
 });
 

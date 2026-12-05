@@ -367,8 +367,9 @@ export async function prepareSpeech(text, context = {}) {
   if(isNas&&context.storyId&&context.nodeId){
     const portableId=portableAudioId({...context,textHash});
     const saved=await getAudioCacheEntry(portableId);
+    if(saved?.dataUrl&&context.storyId.startsWith('histoire-'))return {blob:dataUrlToBlob(saved.dataUrl),source:'portable',textHash,voice:saved.voice};
+    try{const response=await fetch('/api/v3/audio/'+encodeURIComponent(context.storyId)+'/'+encodeURIComponent(context.nodeId)+'?hash='+encodeURIComponent(textHash),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(response.ok){const blob=await response.blob();if(blob.size&&/^audio\//.test(blob.type)){await putAudioCacheEntry({id:portableId,dataUrl:await blobToDataUrl(blob),provider:'edge-nas',textHash,storyId:context.storyId,nodeId:context.nodeId,createdAt:Date.now()});return {blob,source:'edge-nas',textHash};}}}catch{}
     if(saved?.dataUrl)return {blob:dataUrlToBlob(saved.dataUrl),source:'portable',textHash,voice:saved.voice};
-    try{const response=await fetch('/api/v3/audio/'+encodeURIComponent(context.storyId)+'/'+encodeURIComponent(context.nodeId)+'?hash='+encodeURIComponent(textHash),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(response.ok){const blob=await response.blob();if(blob.size&&/^audio\//.test(blob.type))return {blob,source:'edge-nas',textHash};}}catch{}
   }
   const staticAudio = await getStaticAudio({ storyId: context.storyId, nodeId: context.nodeId, textHash });
   if (staticAudio) return { blob: staticAudio, source: 'editorial', textHash };

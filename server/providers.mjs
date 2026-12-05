@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir,writeFile,rename,stat,unlink } from 'node:fs/promises';
+import { mkdir,writeFile,rename,stat,unlink,readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -89,5 +89,11 @@ export function createProviders({mediaDir,consume,env=process.env}) {
     try{await run('ffmpeg',['-nostdin','-v','error','-y','-i',tmp,'-frames:v','1','-q:v','3',file+'.tmp.jpg'],{timeout:30000});await rename(file+'.tmp.jpg',file);}finally{await unlink(tmp).catch(()=>{});}
     return key;
   }
-  return {jsonAI,voice,image};
+  async function reuseVoice(job,track,staticTrack){
+    const hash=hashText(job.text);
+    if(track?.textHash===hash&&/^[a-f0-9]{64}\.mp3$/.test(track.file||'')){try{if((await stat(join(mediaDir,track.file))).size>1000)return track;}catch{}}
+    if(staticTrack?.textHash!==hash||!staticTrack?.absoluteFile)return null;
+    try{const bytes=await readFile(staticTrack.absoluteFile),key=sha(bytes)+'.mp3',file=join(mediaDir,key);await writeFile(file,bytes);const {stdout}=await run('ffprobe',['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',file],{timeout:15000});const duration=Number(stdout.trim());if(!Number.isFinite(duration)||duration<=0)return null;return {file:key,duration,textHash:hash,voice:staticTrack.voice,profile:{style:'editorial-v4'}};}catch{return null;}
+  }
+  return {jsonAI,voice,image,reuseVoice};
 }
